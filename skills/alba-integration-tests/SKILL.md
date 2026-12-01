@@ -46,7 +46,9 @@ The templates use xUnit v3 lifecycle signatures and xUnit assertions; adapt life
 
 ## 2. Fixture and isolation
 
-Use one async fixture and one pinned-image Testcontainers database per xUnit collection, not one container per test. Configure the real API host with the container connection string, disable external Wolverine transports, and apply each module schema once. Dispose the host and container asynchronously.
+Use one async fixture per xUnit collection. If a nonblank external test connection string is provided (for example `CI_CONNECTION_STRING`), use it without creating or starting a Testcontainers container. Otherwise start one pinned-image container per collection, not per test. Configure the real API host with the selected connection string, disable external Wolverine transports, and apply each module schema once. Dispose the host and only a container owned by the fixture asynchronously. An invalid or unreachable supplied database must fail setup, not trigger a container fallback.
+
+External databases must be dedicated to the test run and safe for migrations, resets and tenant database creation; never use production or shared mutable data. Isolate concurrent runs and do not log connection strings. Follow the project's existing environment variable and CI conventions.
 
 Expose the fixture with `[CollectionDefinition]` + `ICollectionFixture<T>`. A test base class resets state between tests with provider-specific cleanup (for example, a test-only `TRUNCATE`/delete routine), including relevant schemas and an explicit policy for persisted inbox/outbox data. Tests must be repeatable and independent.
 
@@ -56,9 +58,9 @@ See [fixture-setup.md](references/fixture-setup.md), [AppFixture.cs](templates/A
 
 ## CI execution
 
-Generated tests must run unattended both locally and in CI. Use a runner with the matching .NET SDK and a working Docker-compatible daemon; let Testcontainers provision its own database with dynamically allocated ports. Do not rely on fixed host ports, a manually started database, production credentials, or live external services.
+Generated tests must run unattended both locally and in CI. Use a runner with the matching .NET SDK and either a dedicated database supplied by CI through an environment variable or, when none is supplied, a Docker-compatible daemon for Testcontainers with dynamically allocated ports. Do not rely on fixed host ports, production credentials, or live external services.
 
-Integrate the test project into the existing CI test job and fail the job on test or fixture failure. Validate with the same restore/build/test commands and environment as CI when available; if CI or Docker is unavailable, report the limitation rather than claiming CI compatibility. See [fixture-setup.md](references/fixture-setup.md#running-in-ci).
+Integrate the test project into the existing CI test job and fail the job on test or fixture failure. Validate with the same restore/build/test commands and database mode as CI when available; if CI or the required database or Docker is unavailable, report the limitation rather than claiming CI compatibility. See [fixture-setup.md](references/fixture-setup.md#running-in-ci).
 
 ## 3. Test patterns
 
@@ -89,11 +91,11 @@ For one database per tenant, use the two-database fixture and mandatory isolatio
 - Follow the target project's conventions without overriding the authorization requirement; keep approved changes minimal and report them.
 - Base tests on xUnit. Use xUnit `Assert` and Alba scenario assertions; do not add a separate assertion library. Use Moq to stub/mock outbound external dependencies, and verify interactions when they are part of the behavior; do not replace the real database or HTTP pipeline under test.
 - Implement database cleanup with provider-specific commands or the application's existing cleanup mechanism.
-- Tests require the appropriate .NET SDK and a Docker-compatible daemon, but no other locally installed services.
+- Tests require the appropriate .NET SDK and either a dedicated supplied test database or a Docker-compatible daemon.
 - Before delivery:
   - [ ] APIs were checked against installed versions and the test project builds.
   - [ ] No production changes were made without explicit prior user authorization.
-  - [ ] The shared fixture uses one container per collection.
+  - [ ] The shared fixture uses the supplied test database when configured, otherwise one container per collection, and disposes only resources it owns.
   - [ ] External Wolverine transports are disabled.
   - [ ] State is reset between tests (per tenant when applicable).
   - [ ] Required initial data is seeded after reset, committed, and isolated for each test and tenant.
@@ -102,4 +104,4 @@ For one database per tenant, use the two-database fixture and mandatory isolatio
   - [ ] Message assertions use tracking, without manual waits.
   - [ ] Multitenant tests send the tenant explicitly and verify isolation.
   - [ ] `dotnet test` passes.
-  - [ ] CI includes the test project and provides the required SDK and Docker; the CI-equivalent run passes, or any verification limitation is reported.
+  - [ ] CI includes the test project and provides the required SDK and either an isolated test database or Docker; the CI-equivalent run passes, or any verification limitation is reported.

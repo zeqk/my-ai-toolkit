@@ -12,24 +12,33 @@ namespace IntegrationTests;
 public sealed class MultiTenantAppFixture : IAsyncLifetime
 {
     private static readonly string[] TenantIds = ["tenant_a", "tenant_b"];
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18.3")
-        .WithDatabase("postgres")
-        .WithUsername("postgres")
-        .WithPassword("integration_tests")
-        .Build();
+    private PostgreSqlContainer? _postgres;
+    private string _mainConnectionString = null!;
 
     public IAlbaHost Host { get; private set; } = null!;
     public IReadOnlyList<string> TestTenantIds => TenantIds;
 
     public string ConnectionStringFor(string tenantId) =>
-        new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString())
+        new NpgsqlConnectionStringBuilder(_mainConnectionString)
         {
             Database = tenantId
         }.ConnectionString;
 
     public async ValueTask InitializeAsync()
     {
-        await _postgres.StartAsync();
+        var connectionString = Environment.GetEnvironmentVariable("CI_CONNECTION_STRING");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            _postgres = new PostgreSqlBuilder("postgres:18.3")
+                .WithDatabase("postgres")
+                .WithUsername("postgres")
+                .WithPassword("integration_tests")
+                .Build();
+            await _postgres.StartAsync();
+            connectionString = _postgres.GetConnectionString();
+        }
+
+        _mainConnectionString = connectionString;
         await CreateTenantDatabasesAsync();
         JasperFxEnvironment.AutoStartHost = true;
 
@@ -64,7 +73,7 @@ public sealed class MultiTenantAppFixture : IAsyncLifetime
 
     private async Task CreateTenantDatabasesAsync()
     {
-        await using var connection = new NpgsqlConnection(_postgres.GetConnectionString());
+        await using var connection = new NpgsqlConnection(_mainConnectionString);
         await connection.OpenAsync();
 
         foreach (var tenantId in TenantIds)
@@ -96,7 +105,10 @@ public sealed class MultiTenantAppFixture : IAsyncLifetime
             await Host.DisposeAsync();
         }
 
-        await _postgres.DisposeAsync();
+        if (_postgres is not null)
+        {
+            await _postgres.DisposeAsync();
+        }
     }
 }
 

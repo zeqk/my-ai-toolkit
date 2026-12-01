@@ -2,15 +2,15 @@
 
 Use this only when the application routes each tenant to its own database. If tenants share a database, adapt setup/reset to the actual isolation model.
 
-## One container, multiple databases
+## One database server, multiple databases
 
-- Start one Testcontainers database container with a pinned image for the whole collection.
-- Before host startup, create at least two tenant databases (for example `tenant_a` and `tenant_b`) inside that container. Do not use one container per tenant.
+- Use the externally supplied test database server when configured; otherwise start one Testcontainers database container with a pinned image for the whole collection. Do not use one container per tenant.
+- Before host startup, create at least two tenant databases (for example `tenant_a` and `tenant_b`) on the selected server, or use dedicated databases provisioned for the run. Ensure the server and credentials are safe for this setup and for destructive cleanup.
 - Register test tenants through the production mechanism: configuration, registry table, or another service; point each tenant to its own database.
 - If tenant resolution or registration calls an external service, replace that outbound dependency with a configured Moq test double. Keep production tenant-resolution logic and database routing under test, and verify the requested tenant lookup/arguments where relevant.
 - Configure a separate main database too if Wolverine/persistence uses one.
 - Apply each module's and each `DbContext`'s migrations to every tenant database, respecting migration assemblies and schemas. Fail setup if any migration is missing.
-- In CI, create and migrate these databases inside the job's own container. Obtain its connection details dynamically and avoid fixed host ports or a shared pre-provisioned tenant registry. See [CI guidance](fixture-setup.md#running-in-ci).
+- In CI, isolate tenant databases and registries per job, whether the database is supplied externally or created by Testcontainers. Avoid fixed host ports and collisions between concurrent runs. See [CI guidance](fixture-setup.md#running-in-ci).
 
 ## Requests and reset
 

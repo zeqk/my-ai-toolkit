@@ -9,18 +9,26 @@ namespace IntegrationTests;
 
 public sealed class AppFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _database = new PostgreSqlBuilder("postgres:18.3")
-        .WithDatabase("integration_tests")
-        .WithUsername("postgres")
-        .WithPassword("integration_tests")
-        .Build();
+    private PostgreSqlContainer? _database;
 
     public IAlbaHost Host { get; private set; } = null!;
-    public string ConnectionString => _database.GetConnectionString();
+    public string ConnectionString { get; private set; } = null!;
 
     public async ValueTask InitializeAsync()
     {
-        await _database.StartAsync();
+        var connectionString = Environment.GetEnvironmentVariable("CI_CONNECTION_STRING");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            _database = new PostgreSqlBuilder("postgres:18.3")
+                .WithDatabase("integration_tests")
+                .WithUsername("postgres")
+                .WithPassword("integration_tests")
+                .Build();
+            await _database.StartAsync();
+            connectionString = _database.GetConnectionString();
+        }
+
+        ConnectionString = connectionString;
         JasperFxEnvironment.AutoStartHost = true;
 
         var hostBuilder = AlbaHost.For<global::Program>(builder =>
@@ -63,7 +71,10 @@ public sealed class AppFixture : IAsyncLifetime
             await Host.DisposeAsync();
         }
 
-        await _database.DisposeAsync();
+        if (_database is not null)
+        {
+            await _database.DisposeAsync();
+        }
     }
 }
 
