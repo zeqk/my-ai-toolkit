@@ -27,16 +27,16 @@ This skill is framework/architecture agnostic — it does not assume any particu
 ### 1. Backend — JWT Bearer authentication
 
 1. Add the `Microsoft.AspNetCore.Authentication.JwtBearer` package to the API project.
-2. Create an options class holding Keycloak connection settings (authority, audience, issuer, metadata address, client id) bound from configuration. See [backend-dotnet.md](./references/backend-dotnet.md#options) for the template.
+2. Create an `AuthOptions` class bound from configuration with `ClientId` and `MetadataAddress`. Ask the user whether `Audience` should also be configured or hardcoded; the audience must still be validated in either case. See [backend-dotnet.md](./references/backend-dotnet.md#options).
 3. Create an extension method that:
    - Registers `AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(...)` using the options above.
-   - Sets `RequireHttpsMetadata = false` only in Development (Keycloak often runs over HTTP locally).
+   - Sets `RequireHttpsMetadata = true`, `SaveToken = true`, `MetadataAddress`, the chosen audience, and `ValidateIssuerSigningKey = true`.
    - Calls `builder.Services.AddAuthorization()`.
    - Registers a `IClaimsTransformation` implementation that flattens Keycloak's `realm_access.roles` and `resource_access.<client>.roles` claims into standard `ClaimTypes.Role` claims, since ASP.NET Core's role checks don't understand Keycloak's nested claim shape.
    - See [backend-dotnet.md](./references/backend-dotnet.md#extension-method) and [backend-dotnet.md](./references/backend-dotnet.md#claims-transformation).
 4. Call the extension method from the app startup (`builder.AddKeycloakAuthentication()` or equivalent name) before `builder.Build()`, and add `app.UseAuthentication()` / `app.UseAuthorization()` to the middleware pipeline in the right order.
-5. Add appsettings configuration under a dedicated section (e.g. `Auth`) with `Authority`, `Audience`, `Issuer`, `MetadataAddress`, `ClientId` — see [backend-dotnet.md](./references/backend-dotnet.md#configuration).
-6. (Optional) Add a small read-only endpoint that returns the public Keycloak config (url, realm, client id) derived from the same options, so the frontend can bootstrap without duplicating config. Implement it as a minimal API route or as a controller action, matching how the rest of the project exposes endpoints. See [backend-dotnet.md](./references/backend-dotnet.md#config-endpoint). Mark it anonymous.
+5. Add the `Auth` configuration section with `ClientId` and `MetadataAddress`, plus `Audience` only if configured — see [backend-dotnet.md](./references/backend-dotnet.md#configuration).
+6. (Optional) Add a small read-only endpoint that returns `clientId`, `realm`, and `url`: derive the realm from the segment after `realms` in `MetadataAddress` and the URL from its authority. Implement it as a minimal API route or as a controller action, matching how the rest of the project exposes endpoints. See [backend-dotnet.md](./references/backend-dotnet.md#config-endpoint). Mark it anonymous.
 7. (Optional) Add a scoped "current user" service that wraps `ClaimsPrincipal` to expose helpers like `GetUserId()`, `GetEmail()`, `IsInRole(role)`.
 8. Protect endpoints with the project's existing endpoint style: `.RequireAuthorization()` on minimal API route builders, or `[Authorize]`/`[Authorize(Roles = "...")]` on controllers/actions, plus custom `IAuthorizationRequirement`/`IAuthorizationHandler` pairs as needed. Keep custom authorization handlers project-specific — do not assume a particular domain requirement pattern.
 

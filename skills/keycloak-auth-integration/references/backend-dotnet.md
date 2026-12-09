@@ -9,14 +9,14 @@ Code templates referenced from [SKILL.md](../SKILL.md). Adjust namespaces and fo
 ```json
 {
   "Auth": {
-    "Authority": "https://<keycloak-host>/realms/<realm-name>",
-    "Audience": "<api-audience-or-client-id>",
-    "Issuer": "https://<keycloak-host>/realms/<realm-name>",
+    "ClientId": "<spa-client-id>",
     "MetadataAddress": "https://<keycloak-host>/realms/<realm-name>/.well-known/openid-configuration",
-    "ClientId": "<spa-client-id>"
+    "Audience": "<api-audience-or-client-id>"
   }
 }
 ```
+
+Ask whether the API audience should be configured or hardcoded. If hardcoded, omit `Audience` from this section and from `AuthOptions`, and assign the agreed API audience directly to `options.Audience` below. Do not disable audience validation.
 
 ## Options
 
@@ -25,13 +25,13 @@ public class AuthOptions
 {
     public static string SectionName => "Auth";
 
-    public string Authority { get; set; }
-    public string Audience { get; set; }
-    public string ClientId { get; set; }
-    public string Issuer { get; set; }
-    public string MetadataAddress { get; set; }
+    public string ClientId { get; set; } = string.Empty;
+    public string MetadataAddress { get; set; } = string.Empty;
+    public string? Audience { get; set; }
 }
 ```
+
+`Audience` is only needed when the audience is configured. `ClientId` identifies the SPA and is not necessarily the API audience.
 
 ## Extension method
 
@@ -45,19 +45,26 @@ public static class AuthExtensions
     public static WebApplicationBuilder AddKeycloakAuthentication(this WebApplicationBuilder builder)
     {
         builder.Services.AddOptions<AuthOptions>().Bind(builder.Configuration.GetSection(AuthOptions.SectionName));
-        var authOptions = builder.Configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>();
+        var authOptions = builder.Configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>()
+            ?? throw new InvalidOperationException("The Auth configuration section is required.");
+        if (string.IsNullOrWhiteSpace(authOptions.ClientId) ||
+            string.IsNullOrWhiteSpace(authOptions.MetadataAddress) ||
+            string.IsNullOrWhiteSpace(authOptions.Audience))
+        {
+            throw new InvalidOperationException("Auth:ClientId, Auth:MetadataAddress and Auth:Audience are required.");
+        }
 
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-            .AddJwtBearer(options =>
+            .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, options =>
             {
+                options.RequireHttpsMetadata = true;
+                options.SaveToken = true;
                 options.MetadataAddress = authOptions.MetadataAddress;
                 options.Audience = authOptions.Audience;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
-                    ValidIssuer = authOptions.Issuer
+                    ValidateIssuerSigningKey = true
                 };
-                // Keycloak commonly runs over HTTP locally; require HTTPS metadata everywhere else.
-                options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
             });
 
         builder.Services.AddAuthorization();
@@ -68,6 +75,8 @@ public static class AuthExtensions
     }
 }
 ```
+
+The example uses a configured audience. For a hardcoded audience, remove `Audience` from `AuthOptions` and the configuration validation above, and replace `authOptions.Audience` with the agreed API audience literal. The metadata document supplies issuer and signing-key information; no separate `Authority` or `Issuer` option is needed. HTTPS metadata is required in every environment.
 
 Wire it up in the entry point:
 
@@ -83,24 +92,49 @@ app.UseAuthorization();
 
 Exposes the public Keycloak config (url, realm, client id) so the frontend can bootstrap without duplicating it. Implement whichever way matches the project's existing endpoint style.
 
+Use this helper in either endpoint:
+
+```csharp
+public static class KeycloakPublicConfig
+{
+    public static object FromOptions(AuthOptions options)
+    {
+        if (!Uri.TryCreate(options.MetadataAddress, UriKind.Absolute, out var metadataUrl))
+        {
+            throw new InvalidOperationException("Auth:MetadataAddress must be an absolute URI.");
+        }
+
+        var segments = metadataUrl.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var realmsIndex = Array.IndexOf(segments, "realms");
+        if (realmsIndex < 0 || realmsIndex + 1 >= segments.Length)
+        {
+            throw new InvalidOperationException("Auth:MetadataAddress must contain a realm after /realms/.");
+        }
+
+        return new
+        {
+            ClientId = options.ClientId,
+            Realm = segments[realmsIndex + 1],
+            Url = metadataUrl.GetLeftPart(UriPartial.Authority)
+        };
+    }
+}
+```
+
+`Url` contains only the scheme, host, and optional port, as required by this contract. For Keycloak hosted under a path prefix (such as `/auth`), adapt the public URL contract to include that prefix so the Angular client can reach it.
+
 Minimal API:
 
 ```csharp
-public static class AuthExtensions
+using Microsoft.Extensions.Options;
+
+public static class KeycloakConfigEndpoints
 {
     public static RouteHandlerBuilder MapKeycloakConfigEndpoint(this WebApplication app)
     {
-        var authOptions = app.Configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>();
-        return app.MapGet("api/keycloak-config", () =>
-        {
-            var config = new
-            {
-                Url = authOptions.Authority.Split("/realms")[0],
-                Realm = authOptions.Authority.Split('/').LastOrDefault(),
-                ClientId = authOptions.ClientId
-            };
-            return Results.Ok(config);
-        }).AllowAnonymous();
+        return app.MapGet("api/keycloak-config", (IOptions<AuthOptions> authOptions) =>
+            Results.Ok(KeycloakPublicConfig.FromOptions(authOptions.Value)))
+            .AllowAnonymous();
     }
 }
 ```
@@ -112,21 +146,17 @@ app.MapKeycloakConfigEndpoint(); // call after app.UseAuthorization()
 MVC controller:
 
 ```csharp
+using Microsoft.Extensions.Options;
+
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/keycloak-config")]
 public class KeycloakConfigController(IOptions<AuthOptions> authOptions) : ControllerBase
 {
     [HttpGet]
     [AllowAnonymous]
     public IActionResult Get()
     {
-        var options = authOptions.Value;
-        return Ok(new
-        {
-            Url = options.Authority.Split("/realms")[0],
-            Realm = options.Authority.Split('/').LastOrDefault(),
-            ClientId = options.ClientId
-        });
+        return Ok(KeycloakPublicConfig.FromOptions(authOptions.Value));
     }
 }
 ```
