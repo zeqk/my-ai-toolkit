@@ -32,6 +32,8 @@ Treat provided images as design references or visual assets according to context
 
 Prefer **Remotion with React and TypeScript** to compose animated scenes and render the MP4. Use **Kokoro-82M** through a local TTS runtime for narration, and **FFmpeg** when needed to mix tracks, normalize levels, or convert formats. Keep TTS behind a small function or interface so the implementation remains maintainable, but do not replace Kokoro with a cloud provider without the user's approval.
 
+When using Python for narration or other project code, manage its dependencies with **uv**. Reuse an existing Python project when appropriate; otherwise initialize one with `uv init` in the video project directory. Declare dependencies with `uv add`, install them with `uv sync`, and run project scripts with `uv run`. Use `uvx` for standalone tools that should run in temporary environments, not to install the project's dependencies. Include the commands needed to reproduce the environment.
+
 Adapt the implementation if the project already uses another suitable technology. Do not add unnecessary dependencies or external services. Do not invent an endpoint, voice, API key, or synchronization capability that the provider does not document.
 
 ## Suggested project structure
