@@ -35,6 +35,8 @@ Prefer **Remotion with React and TypeScript** to compose animated scenes and ren
 
 When using Python for narration or other project code, manage its dependencies with **uv**. Reuse an existing Python project when appropriate; otherwise initialize one with `uv init` in the video project directory. Declare dependencies with `uv add`, install them with `uv sync`, and run project scripts with `uv run`. Use `uvx` for standalone tools that should run in temporary environments, not to install the project's dependencies. Include the commands needed to reproduce the environment.
 
+When working in a Git repository, add or update appropriate `.gitignore` rules for generated content, including `node_modules/`, render output directories, Python virtual environments and caches, generated narration, and generated timing files. Preserve existing repository conventions and keep source files, dependency manifests, and lockfiles tracked. Do not ignore a deliverable the user explicitly wants committed.
+
 Adapt the implementation if the project already uses another suitable technology. Do not add unnecessary dependencies or external services. Do not invent an endpoint, voice, API key, or synchronization capability that the provider does not document.
 
 ## Suggested project structure
