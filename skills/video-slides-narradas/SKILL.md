@@ -15,18 +15,19 @@ Use whatever the user provides:
 - Screenshots and images to use as references or include in the video.
 - Language, tone, audience, approximate duration, and format, if specified.
 
-If nonessential preferences are missing, choose reasonable defaults and state them briefly. Use 16:9 landscape at 1920x1080 and 30 fps by default, unless the user requests another format or the intended platform clearly calls for one. Ask only when a blocking decision prevents a coherent result.
+Ask focused questions about the goal, audience, and other relevant details not already provided, and request screenshots or images to use as references or assets. Do not ask for screenshots again if the user has already supplied appropriate ones. If the user declines or leaves nonessential preferences unspecified, choose reasonable defaults and state them briefly. Use 16:9 landscape at 1920x1080 and 30 fps by default, unless the user requests another format or the intended platform clearly calls for one.
 
 Treat provided images as design references or visual assets according to context. Do not alter them in ways that change their meaning. Preserve known attribution and usage restrictions.
 
 ## Workflow
 
-1. **Structure the content.** Summarize the goal and create a scene-by-scene script. For each scene, define narration, concise on-screen text, visual intent, and transition. Keep narration natural; do not put the entire script on the slide.
-2. **Plan timing.** Estimate scene durations from the narration. Use the actual generated TTS audio duration as the source of truth, adding short pauses or visual holds where useful. Do not speed up speech to make it fit; revise the script or composition if a scene runs too long.
-3. **Prepare visuals.** Use the user's images where appropriate. Create graphics, backgrounds, shapes, text, and animations in code. If an image fills a scene, crop it without stretching or hiding important information.
-4. **Generate narration.** Use **Kokoro-82M locally** as the default TTS engine. Generate a separate audio file for each scene from that scene's narration, following the requested language, pronunciation, tone, and voice as supported by Kokoro. Select an available voice that matches the requested language; do not invent voice identifiers. The model/runtime may need to be installed and model weights downloaded before first use. Do not send narration text to a cloud TTS service or silently switch providers. If Kokoro cannot run or does not support a required language or voice, explain the blocker and ask before choosing an alternative. Do not silently omit narration or produce a silent MP4 as the final deliverable.
-5. **Synchronize audio and visuals.** Assign each generated audio file to its scene. Align text, images, and animations with narration. If the provider returns word- or phrase-level timestamps, use them to synchronize captions and emphasis; otherwise synchronize at scene level and use the actual audio to place pauses.
-6. **Render and verify.** Render the final deliverable as an MP4 containing both video and generated narration. Use H.264 video and AAC audio unless the user or target platform requires another compatible encoding. Ensure speech is intelligible, levels are consistent, and audio does not cut off abruptly. Include captions when useful or requested. Verify scene durations, image placement, audio/video synchronization, and clean endings.
+1. **Research the subject.** Search the internet for current, relevant official sources and use them together with the user's answers and materials to develop the content. Verify factual claims against those sources and record their URLs. If official sources or internet access are unavailable, explain the limitation and ask the user how to proceed; do not present unverified claims as researched facts.
+2. **Structure the content.** Summarize the goal and create a scene-by-scene script. For each scene, define narration, concise on-screen text, visual intent, and transition. Keep narration natural; do not put the entire script on the slide.
+3. **Plan timing.** Estimate scene durations from the narration. Use the actual generated TTS audio duration as the source of truth, adding short pauses or visual holds where useful. Do not speed up speech to make it fit; revise the script or composition if a scene runs too long.
+4. **Prepare visuals.** Use the user's images where appropriate. Create graphics, backgrounds, shapes, text, and animations in code. If an image fills a scene, crop it without stretching or hiding important information.
+5. **Generate narration.** Use **Kokoro-82M locally** as the default TTS engine. Generate a separate audio file for each scene from that scene's narration, following the requested language, pronunciation, tone, and voice as supported by Kokoro. Select an available voice that matches the requested language; do not invent voice identifiers. The model/runtime may need to be installed and model weights downloaded before first use. Do not send narration text to a cloud TTS service or silently switch providers. If Kokoro cannot run or does not support a required language or voice, explain the blocker and ask before choosing an alternative. Do not silently omit narration or produce a silent MP4 as the final deliverable.
+6. **Synchronize audio and visuals.** Assign each generated audio file to its scene. Align text, images, and animations with narration. If the provider returns word- or phrase-level timestamps, use them to synchronize captions and emphasis; otherwise synchronize at scene level and use the actual audio to place pauses.
+7. **Render and verify.** Render the final deliverable as an MP4 containing both video and generated narration. Use H.264 video and AAC audio unless the user or target platform requires another compatible encoding. Ensure speech is intelligible, levels are consistent, and audio does not cut off abruptly. Include captions when useful or requested. Verify scene durations, image placement, audio/video synchronization, and clean endings.
 
 ## Default implementation
 
@@ -50,6 +51,7 @@ Adapt these paths to the repository's conventions. Do not duplicate the script b
 ## Deliverables
 
 - Provide the video source code and exact commands to regenerate the narration and render the video.
+- Include the URLs of the official sources used to develop the content.
 - The required final output is an `.mp4` file with Kokoro-generated narration synchronized to its scenes. If the environment supports the workflow, render and deliver this file, then verify playback and synchronization.
 - If Kokoro or rendering cannot run in the current environment, state exactly which runtime, model, or tool is missing. Do not switch to a cloud provider without approval or present an incomplete project as the finished video.
 - Never claim the video was rendered or synchronized unless the final MP4 was verified.
